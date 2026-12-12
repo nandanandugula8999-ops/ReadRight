@@ -9,6 +9,7 @@ import Results from './pages/Results'
 import History from './pages/History'
 import About from './pages/About'
 import Settings from './pages/Settings'
+import Login from './pages/Login'
 
 export default function App() {
   return (
@@ -23,6 +24,7 @@ export default function App() {
         <Route path="/history" element={<History />} />
         <Route path="/about" element={<About />} />
         <Route path="/settings" element={<Settings />} />
+        <Route path="/login" element={<Login />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

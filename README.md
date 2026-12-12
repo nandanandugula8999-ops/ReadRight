@@ -1,4 +1,4 @@
-# ReadRight – Dyslexia Handwriting Screening (Frontend)
+﻿# ReadRight â€“ Dyslexia Handwriting Screening (Frontend)
 
 A friendly, production-quality frontend for a **dyslexia screening aid** based on children's handwriting. It is designed for **parents and teachers** (adults) to run a short screening with a child. The writing experience is child-friendly; the rest of the app is calm, clear, and trustworthy for adults.
 
@@ -62,10 +62,43 @@ VITE_USE_MOCK=true
 
 # Real backend base URL (used when VITE_USE_MOCK=false)
 VITE_API_BASE_URL=http://localhost:8000
+
+# Firebase (optional - enables sign in and cloud-saved history)
+VITE_FIREBASE_API_KEY=
+VITE_FIREBASE_AUTH_DOMAIN=
+VITE_FIREBASE_PROJECT_ID=
+VITE_FIREBASE_STORAGE_BUCKET=
+VITE_FIREBASE_MESSAGING_SENDER_ID=
+VITE_FIREBASE_APP_ID=
 ```
 
 - `VITE_USE_MOCK=true` (default): returns realistic fake predictions with a short delay. **Lets you demo the full flow without any backend.**
 - `VITE_USE_MOCK=false`: calls the real backend endpoints.
+
+## Firebase sign-in & cloud storage (optional)
+
+The app works without Firebase (screenings are saved locally in the browser). To enable accounts and cloud-saved history:
+
+1. Create a Firebase project at https://console.firebase.google.com
+2. Enable **Authentication > Sign-in method > Email/Password**.
+3. Create a **Cloud Firestore** database.
+4. Copy your web app config values into `.env` (see `.env.example`).
+5. Set Firestore rules to allow each signed-in user to read/write only their own data:
+
+```text
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}
+```
+
+6. Restart the dev server / rebuild.
+
+When signed in, screenings are saved to Firestore (`users/{uid}/screenings`) and also kept as a local backup. When signed out, history uses local browser storage.
 
 ## Switching from mock to the real backend
 

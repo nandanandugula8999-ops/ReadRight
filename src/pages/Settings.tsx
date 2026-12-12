@@ -1,9 +1,11 @@
 ﻿import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
-import { clearAllData } from '../utils/storage'
+import { useAuth } from '../context/AuthContext'
 
 export default function Settings() {
-  const { settings, updateSettings, wipeAllData, history } = useApp()
+  const { settings, updateSettings, wipeAllData, history, historySource } = useApp()
+  const { user } = useAuth()
   const [cleared, setCleared] = useState(false)
 
   function handleClear() {
@@ -59,12 +61,15 @@ export default function Settings() {
             <ul className="m-0 pl-5 space-y-2 mb-5" style={{ color: 'var(--muted)' }}>
               <li>The child's name is <strong style={{ color: 'var(--text)' }}>not sent</strong> to the prediction service.</li>
               <li>Only the handwriting image and target letter are sent for analysis.</li>
-              <li>Screening history is stored locally in this browser (localStorage).</li>
-              <li>You can delete all saved data at any time.</li>
+              <li>{historySource === 'cloud'
+                ? <>Screening history is saved to your account (Firebase) when signed in. A local backup may also exist on this device.</>
+                : <>Screening history is stored locally in this browser (localStorage). Sign in to save it to your account.</>}</li>
+              <li>You can delete saved local data at any time.</li>
             </ul>
+            {!user && <p className="mb-4"><Link to="/login" className="btn btn-secondary">Sign in / create account</Link></p>}
             <div className="p-4 rounded-xl mb-5" style={{ background: 'var(--bg-soft)', border: '1px solid var(--border)' }}>
-              <div className="font-semibold">Saved on this device</div>
-              <div style={{ color: 'var(--muted)' }}>{history.length} screening report{history.length === 1 ? '' : 's'}</div>
+              <div className="font-semibold">{historySource === 'cloud' ? 'Saved to your account' : 'Saved on this device'}</div>
+              <div style={{ color: 'var(--muted)' }}>{history.length} screening report{history.length === 1 ? '' : 's'}{user?.email ? ` (${user.email})` : ''}</div>
             </div>
             <button className="btn btn-danger" onClick={handleClear}>Delete all data</button>
             {cleared && <p className="mt-3 mb-0 font-medium" style={{ color: 'var(--ok)' }} role="status">All data was deleted from this device.</p>}

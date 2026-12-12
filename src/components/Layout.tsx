@@ -1,5 +1,6 @@
 ﻿import { Outlet, NavLink, Link } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
+import { useAuth } from '../context/AuthContext'
 import Disclaimer from './Disclaimer'
 
 function Logo() {
@@ -29,6 +30,7 @@ const navStyle = ({ isActive }: { isActive: boolean }) => ({
 
 export default function Layout() {
   const { settings, updateSettings } = useApp()
+  const { user, logOut, configured } = useAuth()
   return (
     <div className="min-h-screen flex flex-col" style={{ background: 'var(--bg)', color: 'var(--text)' }}>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 btn btn-primary">Skip to content</a>
@@ -41,7 +43,17 @@ export default function Layout() {
             <NavLink to="/about" className={navLink} style={navStyle}>About &amp; Help</NavLink>
             <NavLink to="/settings" className={navLink} style={navStyle}>Settings</NavLink>
           </nav>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            {user ? (
+              <>
+                <span className="text-sm font-medium px-2" style={{ color: 'var(--muted)' }} title={user.email || ''}>
+                  {user.displayName || user.email}
+                </span>
+                <button className="btn btn-ghost !min-h-[40px] !px-3 text-sm" onClick={() => { void logOut() }}>Sign out</button>
+              </>
+            ) : (
+              <NavLink to="/login" className={navLink} style={navStyle}>{configured ? 'Sign in' : 'Account'}</NavLink>
+            )}
             <label className="text-sm font-medium" style={{ color: 'var(--muted)' }} htmlFor="theme-select">Theme</label>
             <select id="theme-select" className="select !min-h-[44px] !w-auto !py-2 !pr-8 text-sm" value={settings.theme} onChange={(e) => updateSettings({ theme: e.target.value as AppSettings['theme'] })} aria-label="Colour theme">
               <option value="cream">Soft cream</option>

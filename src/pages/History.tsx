@@ -1,10 +1,12 @@
 ﻿import { Link } from 'react-router-dom'
 import { useMemo, useState } from 'react'
 import { useApp } from '../context/AppContext'
+import { useAuth } from '../context/AuthContext'
 import { bandColor, bandLabel } from '../components/ScoreGauge'
 
 export default function History() {
-  const { history, removeScreening } = useApp()
+  const { history, removeScreening, historySource, historyLoading } = useApp()
+  const { user } = useAuth()
   const [query, setQuery] = useState('')
 
   const grouped = useMemo(() => {
@@ -28,12 +30,18 @@ export default function History() {
       <div className="max-w-5xl mx-auto">
         <div className="flex items-end justify-between gap-4 flex-wrap mb-8">
           <div>
-            <span className="pill mb-4">Saved on this device</span>
+            <span className="pill mb-4">{historySource === 'cloud' ? 'Saved to your account' : 'Saved on this device'}</span>
             <h1 className="section-title mt-4 mb-3">Screening history</h1>
-            <p className="section-lead">Past screenings are stored only in this browser. You can review or delete them any time.</p>
+            <p className="section-lead">
+              {historySource === 'cloud'
+                ? `Signed in${user?.email ? ` as ${user.email}` : ''}. Your screenings are saved to your account.`
+                : 'Past screenings are stored in this browser. Sign in to save them to your account.'}
+            </p>
+            {!user && <Link to="/login" className="btn btn-secondary mt-2">Sign in / create account</Link>}
           </div>
           <Link to="/details?mode=whiteboard" className="btn btn-primary">New screening</Link>
         </div>
+        {historyLoading && <p style={{ color: 'var(--muted)' }}>Loading your saved screenings...</p>}
 
         <div className="card p-5 mb-6">
           <label className="label" htmlFor="history-search">Find a child</label>
