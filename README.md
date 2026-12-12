@@ -23,21 +23,34 @@ A friendly, production-quality frontend for a **dyslexia screening aid** based o
 - Framer Motion (gentle animations)
 - jsPDF + html2canvas (client-side PDF export)
 
-## Setup & run
+## Run it
 
+### Option 1: Open directly (no server)
+After building, you can open the app by double-clicking:
+
+`dist/index.html`
+
+This works directly from disk (`file://`) and does not need `npm run dev`.
+
+> Note: `dist/` is not committed to git. On a fresh clone/machine, build it once first (see below).
+
+### Option 2: Developer mode (hot reload)
 ```bash
 npm install
 npm run dev
 ```
-
 Then open the URL printed by Vite (usually `http://localhost:5173`).
 
-Other commands:
+## Build (creates the direct-open version)
 
 ```bash
-npm run build    # production build
-npm run preview  # preview the production build
+npm install
+npm run build
 ```
+
+This generates static files in `dist/`. Open `dist/index.html` in your browser.
+
+After any code change, run `npm run build` again to refresh `dist/`.
 
 ## Environment variables
 
@@ -51,20 +64,20 @@ VITE_USE_MOCK=true
 VITE_API_BASE_URL=http://localhost:8000
 ```
 
-- `VITE_USE_MOCK=true` (default): the app returns realistic fake predictions with a short delay. **This lets you demo the full flow without any backend.**
-- `VITE_USE_MOCK=false`: the app calls the real backend endpoints.
+- `VITE_USE_MOCK=true` (default): returns realistic fake predictions with a short delay. **Lets you demo the full flow without any backend.**
+- `VITE_USE_MOCK=false`: calls the real backend endpoints.
 
 ## Switching from mock to the real backend
 
 1. Set `VITE_USE_MOCK=false` in `.env`.
 2. Set `VITE_API_BASE_URL` to your backend URL (e.g. `https://your-api.example.com`).
-3. Restart the dev server.
+3. Restart the dev server (or rebuild for the direct-open version).
 
 The frontend calls:
 
 ### `POST /predict` (multipart form-data)
-- `image` – PNG/JPEG file (the cropped letter image)
-- `target_letter` – string (the letter the child was asked to write)
+- `image` - PNG/JPEG file (the cropped letter image)
+- `target_letter` - string (the letter the child was asked to write)
 
 Response JSON:
 ```json
@@ -90,44 +103,24 @@ If the summary endpoint is unavailable, the frontend computes the summary locall
 
 Edit `src/utils/letters.ts`:
 
-- `DEFAULT_TARGET_LETTERS` – the default set used by the whiteboard flow.
-- `LETTER_PRESETS` – the named presets shown in the setup screen.
+- `DEFAULT_TARGET_LETTERS` - the default set used by the whiteboard flow.
+- `LETTER_PRESETS` - the named presets shown in the setup screen.
 
 You can also type a custom letter list in the UI before starting a whiteboard session.
 
 ## Project structure
 
-```
+```text
 src/
-  api/
-    client.ts          # API config + predict/summary calls + mock mode
-  components/
-    Disclaimer.tsx      # Reusable screening disclaimer
-    Layout.tsx          # App shell (nav/footer/theme)
-    ResultCard.tsx      # Per-letter result card
-    ScoreGauge.tsx      # Circular overall score gauge
-    UploadDropzone.tsx  # Drag/drop + camera upload
-    Whiteboard.tsx      # Pen/touch canvas (Pointer Events, pressure, export)
-  context/
-    AppContext.tsx      # Settings, draft child, history state
-  pages/
-    Home.tsx
-    ChildDetails.tsx    # Child details + session setup
-    Consent.tsx         # Consent + privacy note
-    WhiteboardMode.tsx  # Guided draw-one-letter-at-a-time flow
-    UploadMode.tsx      # Multi-photo upload + crop/rotate
-    Results.tsx         # Report + PDF export
-    History.tsx         # Local saved screenings
-    About.tsx           # Help/FAQ
-    Settings.tsx        # Font/theme/privacy/data deletion
-  utils/
-    image.ts            # Canvas export, crop, rotate helpers
-    letters.ts          # Letter presets and helpers
-    storage.ts          # localStorage helpers
-  types.ts              # Shared types (API + app)
-  App.tsx               # Routes
-  main.tsx              # Entry
-  index.css             # Tailwind + theme/design tokens
+  api/client.ts            # API config + predict/summary calls + mock mode
+  components/              # UI components (Whiteboard, ResultCard, ScoreGauge, etc.)
+  context/AppContext.tsx   # Settings, draft child, history state
+  pages/                   # App screens (Home, Whiteboard, Upload, Results, etc.)
+  utils/                   # image export/crop, letter presets, localStorage helpers
+  types.ts                 # Shared types (API + app)
+  App.tsx                  # Routes
+  main.tsx                 # Entry
+  index.css                # Tailwind + theme/design tokens
 ```
 
 ## Privacy & data
@@ -141,3 +134,4 @@ src/
 - The whiteboard exports a **cropped, centered, square PNG** (white background, black strokes, padded) with guide lines removed for clean model input.
 - Raw stroke data (points + timestamps + pressure) is kept in state during the whiteboard session for possible future use.
 - The UI uses dyslexia-friendly defaults (Lexend font, large type, generous spacing, soft contrast) and includes a font/theme switcher.
+- The source `index.html` (project root) is the Vite/dev entry. For direct opening, use the built `dist/index.html`.
