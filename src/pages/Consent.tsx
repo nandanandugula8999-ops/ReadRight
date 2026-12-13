@@ -1,10 +1,13 @@
 ﻿import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
+import { useAuth } from '../context/AuthContext'
+import { clearProgress } from '../utils/progress'
 import Disclaimer from '../components/Disclaimer'
 
 export default function Consent() {
   const { draftChild, setConsentGiven } = useApp()
+  const { user } = useAuth()
   const [params] = useSearchParams()
   const mode = params.get('mode') === 'upload' ? 'upload' : 'whiteboard'
   const letters = params.get('letters') || ''
@@ -26,6 +29,8 @@ export default function Consent() {
 
   function proceed() {
     if (!agreed) { setError('Please confirm the checkbox to continue.'); return }
+    // A fresh screening should not resume an older unfinished one.
+    clearProgress()
     setConsentGiven(true)
     if (mode === 'whiteboard') navigate(`/screen/whiteboard?letters=${encodeURIComponent(letters)}`)
     else navigate('/screen/upload')
@@ -54,7 +59,10 @@ export default function Consent() {
             <h2 className="text-lg font-bold m-0">Privacy note</h2>
             <ul className="m-0 pl-5 space-y-2" style={{ color: 'var(--muted)' }}>
               <li>The child's name is <strong style={{ color: 'var(--text)' }}>not sent</strong> to the analysis service. Only the handwriting image and the target letter are sent.</li>
-              <li>Screening history is saved only on this device (in your browser).</li>
+              <li>
+                Screening history is saved {user?.provider === 'firebase' ? 'to your signed-in account' : 'on this device (in your browser)'}.
+                {' '}A local backup is kept so an automatic sign-out does not lose your place.
+              </li>
               <li>You can delete all saved data any time from Settings.</li>
             </ul>
           </div>

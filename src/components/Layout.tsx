@@ -1,7 +1,9 @@
-﻿import { Outlet, NavLink, Link } from 'react-router-dom'
+﻿import { useEffect, useRef, useState } from 'react'
+import { Outlet, NavLink, Link, useLocation } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import { useAuth } from '../context/AuthContext'
 import Disclaimer from './Disclaimer'
+import type { AppSettings } from '../types'
 
 function Logo() {
   return (
@@ -28,9 +30,128 @@ const navStyle = ({ isActive }: { isActive: boolean }) => ({
   background: isActive ? 'var(--primary-soft)' : 'transparent',
 })
 
+function initials(name: string, email: string): string {
+  const source = name.trim() || email.split('@')[0] || 'R'
+  const letters = source
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('')
+  return letters || 'R'
+}
+
+function AccountMenu() {
+  const { user, logout } = useAuth()
+  const [open, setOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) setOpen(false)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false)
+        menuRef.current?.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')?.focus()
+      }
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [open])
+
+  if (!user) return null
+
+  const name = user.displayName || user.email
+  const clinic = user.clinic || (user.provider === 'mock' ? 'Demo account' : '')
+
+  return (
+    <div className="relative" ref={menuRef}>
+      <button
+        type="button"
+        className="flex items-center gap-2 rounded-xl px-2 py-1.5 transition-colors hover:bg-[var(--bg-soft)]"
+        onClick={() => setOpen((value) => !value)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label="Account menu"
+      >
+        <span
+          className="w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold shrink-0"
+          style={{ background: 'var(--primary-soft)', color: 'var(--primary-strong)' }}
+          aria-hidden="true"
+        >
+          {initials(user.displayName, user.email)}
+        </span>
+        <span className="text-left hidden sm:block max-w-[190px]">
+          <span className="block text-sm font-semibold leading-tight truncate">{name}</span>
+          <span className="block text-[0.72rem] leading-tight truncate" style={{ color: 'var(--muted)' }}>
+            {clinic || user.email}
+          </span>
+        </span>
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true" style={{ color: 'var(--muted)' }}>
+          <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+
+      {open && (
+        <div
+          role="menu"
+          aria-label="Account"
+          className="absolute right-0 mt-2 w-72 card p-2 z-50"
+          style={{ boxShadow: 'var(--shadow, 0 12px 32px rgba(20, 30, 30, 0.14))' }}
+        >
+          <div className="px-3 py-2">
+            <div className="font-semibold truncate">{name}</div>
+            <div className="text-sm truncate" style={{ color: 'var(--muted)' }}>{user.email}</div>
+            {user.clinic && <div className="text-sm truncate" style={{ color: 'var(--muted)' }}>{user.clinic}</div>}
+            {user.profession && <div className="text-xs mt-1 truncate" style={{ color: 'var(--muted)' }}>{user.profession}</div>}
+            <div className="text-[0.7rem] mt-2 uppercase tracking-wide font-semibold" style={{ color: 'var(--primary-strong)' }}>
+              {user.provider === 'mock' ? 'Demo account' : user.provider === 'firebase' ? 'Cloud account' : 'Clinic account'}
+            </div>
+          </div>
+          <div className="h-px my-1" style={{ background: 'var(--border)' }} />
+          <Link
+            role="menuitem"
+            to="/settings"
+            className="block px-3 py-2.5 rounded-lg text-[0.95rem] font-semibold no-underline hover:bg-[var(--bg-soft)]"
+            style={{ color: 'var(--text)' }}
+            onClick={() => setOpen(false)}
+          >
+            Settings
+          </Link>
+          <button
+            role="menuitem"
+            type="button"
+            className="w-full text-left px-3 py-2.5 rounded-lg text-[0.95rem] font-semibold hover:bg-[var(--bg-soft)]"
+            style={{ color: 'var(--danger)', background: 'transparent', border: 0, cursor: 'pointer' }}
+            onClick={() => {
+              setOpen(false)
+              void logout('manual')
+            }}
+          >
+            Log out
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function Layout() {
   const { settings, updateSettings } = useApp()
-  const { user, logOut, configured } = useAuth()
+  const { user } = useAuth()
+  const location = useLocation()
+
+  // The account screens intentionally have no app navigation.
+  if (location.pathname === '/login' || location.pathname === '/signup' || location.pathname === '/forgot-password') {
+    return <Outlet />
+  }
+
   return (
     <div className="min-h-screen flex flex-col" style={{ background: 'var(--bg)', color: 'var(--text)' }}>
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 btn btn-primary">Skip to content</a>
@@ -45,14 +166,9 @@ export default function Layout() {
           </nav>
           <div className="flex items-center gap-2 flex-wrap">
             {user ? (
-              <>
-                <span className="text-sm font-medium px-2" style={{ color: 'var(--muted)' }} title={user.email || ''}>
-                  {user.displayName || user.email}
-                </span>
-                <button className="btn btn-ghost !min-h-[40px] !px-3 text-sm" onClick={() => { void logOut() }}>Sign out</button>
-              </>
+              <AccountMenu />
             ) : (
-              <NavLink to="/login" className={navLink} style={navStyle}>{configured ? 'Sign in' : 'Account'}</NavLink>
+              <NavLink to="/login" className={navLink} style={navStyle}>Sign in</NavLink>
             )}
             <label className="text-sm font-medium" style={{ color: 'var(--muted)' }} htmlFor="theme-select">Theme</label>
             <select id="theme-select" className="select !min-h-[44px] !w-auto !py-2 !pr-8 text-sm" value={settings.theme} onChange={(e) => updateSettings({ theme: e.target.value as AppSettings['theme'] })} aria-label="Colour theme">
@@ -73,7 +189,7 @@ export default function Layout() {
           <div className="grid md:grid-cols-3 gap-8 items-start">
             <div>
               <div className="font-bold text-lg mb-2" style={{ color: 'var(--text)' }}>ReadRight</div>
-              <p className="text-[0.95rem] m-0" style={{ color: 'var(--muted)' }}>A friendly handwriting screening tool for parents and teachers.</p>
+              <p className="text-[0.95rem] m-0" style={{ color: 'var(--muted)' }}>A friendly handwriting screening tool for clinicians.</p>
             </div>
             <div>
               <div className="font-semibold mb-2">Quick links</div>
@@ -93,5 +209,3 @@ export default function Layout() {
     </div>
   )
 }
-
-import type { AppSettings } from '../types'

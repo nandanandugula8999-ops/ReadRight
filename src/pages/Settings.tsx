@@ -1,12 +1,14 @@
-﻿import { useState } from 'react'
+﻿import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
 import { useAuth } from '../context/AuthContext'
+import { auditLabel, loadAudit } from '../utils/audit'
 
 export default function Settings() {
   const { settings, updateSettings, wipeAllData, history, historySource } = useApp()
-  const { user } = useAuth()
+  const { user, logout } = useAuth()
   const [cleared, setCleared] = useState(false)
+  const recentActivity = useMemo(() => loadAudit().slice(0, 8), [])
 
   function handleClear() {
     if (!confirm('Delete all saved screening history and settings from this device? This cannot be undone.')) return
@@ -47,6 +49,70 @@ export default function Settings() {
           </section>
 
           <section className="card p-6 md:p-8">
+            <h2 className="text-xl font-bold mt-0 mb-4">Account &amp; security</h2>
+            {user ? (
+              <>
+                <dl className="grid sm:grid-cols-2 gap-4 m-0 mb-5">
+                  <div>
+                    <dt className="text-xs uppercase tracking-wide font-semibold" style={{ color: 'var(--muted)' }}>Signed in as</dt>
+                    <dd className="m-0 mt-1 font-semibold">{user.displayName || 'Clinician'}</dd>
+                    <dd className="m-0 text-sm" style={{ color: 'var(--muted)' }}>{user.email}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs uppercase tracking-wide font-semibold" style={{ color: 'var(--muted)' }}>Clinic</dt>
+                    <dd className="m-0 mt-1">{user.clinic || 'Not provided'}</dd>
+                    {user.profession && <dd className="m-0 text-sm" style={{ color: 'var(--muted)' }}>{user.profession}</dd>}
+                  </div>
+                  <div>
+                    <dt className="text-xs uppercase tracking-wide font-semibold" style={{ color: 'var(--muted)' }}>Account type</dt>
+                    <dd className="m-0 mt-1">
+                      {user.provider === 'mock'
+                        ? 'Demo account (stored in this browser)'
+                        : user.provider === 'firebase'
+                          ? 'Cloud account (Firebase)'
+                          : 'Clinic account (API)'}
+                    </dd>
+                  </div>
+                </dl>
+
+                <div className="flex gap-3 flex-wrap mb-6">
+                  <button type="button" className="btn btn-secondary" onClick={() => { void logout('manual') }}>
+                    Log out
+                  </button>
+                </div>
+
+                <h3 className="text-base font-bold mt-0 mb-2">Recent account activity</h3>
+                {recentActivity.length === 0 ? (
+                  <p className="m-0" style={{ color: 'var(--muted)' }}>No account activity recorded yet.</p>
+                ) : (
+                  <ul className="list-none p-0 m-0 space-y-2">
+                    {recentActivity.map((entry) => (
+                      <li
+                        key={entry.id}
+                        className="flex items-start justify-between gap-3 text-sm p-3 rounded-xl flex-wrap"
+                        style={{ background: 'var(--bg-soft)' }}
+                      >
+                        <span>
+                          <span className="font-semibold">{auditLabel(entry.event)}</span>
+                          <span className="block" style={{ color: 'var(--muted)' }}>
+                            {entry.email}{entry.detail ? ` · ${entry.detail}` : ''}
+                          </span>
+                        </span>
+                        <time dateTime={entry.at} className="shrink-0" style={{ color: 'var(--muted)' }}>
+                          {new Date(entry.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                        </time>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <p className="help mt-4 mb-0">In this demo the audit trail is kept in this browser. A production system should keep it on the server.</p>
+              </>
+            ) : (
+              <p className="m-0" style={{ color: 'var(--muted)' }}>You are not signed in.</p>
+            )}
+          </section>
+
+          <section className="card p-6 md:p-8">
             <h2 className="text-xl font-bold mt-0 mb-4">Writing pad</h2>
             <p className="mt-0" style={{ color: 'var(--muted)' }}>You can change the writing-pad reminder shown before whiteboard sessions.</p>
             <div className="flex gap-3 flex-wrap">
@@ -63,7 +129,9 @@ export default function Settings() {
               <li>Only the handwriting image and target letter are sent for analysis.</li>
               <li>{historySource === 'cloud'
                 ? <>Screening history is saved to your account (Firebase) when signed in. A local backup may also exist on this device.</>
-                : <>Screening history is stored locally in this browser (localStorage). Sign in to save it to your account.</>}</li>
+                : user
+                  ? <>Screening history for this account is stored in this browser (localStorage), with a local backup kept for offline use.</>
+                  : <>Screening history is stored locally in this browser (localStorage). Sign in to save it to your account.</>}</li>
               <li>You can delete saved local data at any time.</li>
             </ul>
             {!user && <p className="mb-4"><Link to="/login" className="btn btn-secondary">Sign in / create account</Link></p>}

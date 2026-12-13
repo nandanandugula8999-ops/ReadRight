@@ -35,7 +35,9 @@ export default function History() {
             <p className="section-lead">
               {historySource === 'cloud'
                 ? `Signed in${user?.email ? ` as ${user.email}` : ''}. Your screenings are saved to your account.`
-                : 'Past screenings are stored in this browser. Sign in to save them to your account.'}
+                : user
+                  ? `Signed in${user.email ? ` as ${user.email}` : ''}. Screenings for this account are kept in this browser.`
+                  : 'Past screenings are stored in this browser. Sign in to save them to your account.'}
             </p>
             {!user && <Link to="/login" className="btn btn-secondary mt-2">Sign in / create account</Link>}
           </div>

@@ -12,7 +12,8 @@ A friendly, production-quality frontend for a **dyslexia screening aid** based o
 - **Per-letter results:** normal vs possible reversal, with confidence.
 - **Overall screening summary:** overall confidence gauge + band (Low / Moderate / High), counts, and a simple bar chart.
 - **Downloadable PDF report** (client-side).
-- **Local history** stored in `localStorage` with a "Delete all data" option.
+- **History** stored in `localStorage` (demo/API accounts) or Firestore (Firebase accounts), with a "Delete all data" option.
+- **Clinician accounts:** sign in, sign up, password reset, protected routes, inactivity auto-logout and a local audit trail.
 - **Mock API mode** so the whole app works without a backend.
 
 ## Tech stack
@@ -74,15 +75,69 @@ VITE_FIREBASE_APP_ID=
 
 - `VITE_USE_MOCK=true` (default): returns realistic fake predictions with a short delay. **Lets you demo the full flow without any backend.**
 - `VITE_USE_MOCK=false`: calls the real backend endpoints.
+- `VITE_USE_MOCK_AUTH=true` (default in `.env`): demo-only localStorage accounts (see below).
+- `VITE_USE_MOCK_AUTH=false`: Firebase Auth when the `VITE_FIREBASE_*` keys are present, otherwise the REST auth API at `VITE_API_BASE_URL`.
+
+## Authentication
+
+### How it works
+
+- **Public routes:** `/login`, `/signup`, `/forgot-password`, `/terms`, `/privacy`.
+- **Protected routes:** every clinical screen (home/dashboard, child details, consent, whiteboard, upload, results, history, settings, help) is wrapped by `ProtectedRoute`. Signed-out visitors are sent to `/login` and returned to the page they originally requested after signing in.
+- Signed-in visits to `/login` or `/signup` redirect to the dashboard.
+- A full-page loader is shown while the session is checked on first load.
+- "Remember me" stores the session in `localStorage`; without it the session lives in `sessionStorage` and ends when the tab closes.
+- Inactivity auto-logout happens after **20 minutes**. A warning modal appears **60 seconds** before the end with "Stay signed in" / "Log out" and a countdown. Mouse, keyboard, touch and pointer/pen activity all count, so drawing on the whiteboard keeps the session alive.
+- If an automatic sign-out happens during an unfinished whiteboard or upload screening, progress is saved to `localStorage` and restored when the clinician signs back in.
+- After **5 failed sign-ins**, the form locks for **30 seconds** with a visible countdown (persisted across reloads).
+- Login, failed login, logout, auto logout, signup and password-reset events are written to a local audit log (`drs_audit_log_v1`) shown under **Settings → Account & security**.
+
+### Demo account (mock mode)
+
+`VITE_USE_MOCK_AUTH=true` shows a dismissible demo hint on the sign-in page:
+
+```text
+Email:    demo@clinic.com
+Password: Demo@1234
+```
+
+The mock stores users in `localStorage`. Passwords are **never stored in plain text** — each user gets a random salt and a SHA-256 hash (Web Crypto API, with a pure-JS fallback for `file://`). This is still a demo: browser-side hashing and localStorage are not production security.
+
+To use your real Firebase account instead, set `VITE_USE_MOCK_AUTH=false` in `.env` and rebuild. To try the REST provider, set `VITE_USE_MOCK_AUTH=false`, leave the Firebase keys blank, and set `VITE_API_BASE_URL`.
+
+### What must be replaced before production
+
+The mock/provider switch is deliberately isolated in `src/api/auth.js`. Before real clinical use:
+
+1. Replace the mock provider with a server-side account system.
+2. Hash passwords with **bcrypt or argon2** (never a browser-side hash).
+3. Serve over **HTTPS** only and protect sessions with secure, httpOnly, SameSite cookies or short-lived tokens.
+4. Rate-limit sign-in server-side and verify email ownership.
+5. Move the audit trail and screening records to access-controlled server storage with retention rules.
+6. Add role-based permissions, password-reset expiry, and a reviewed privacy/DPA agreement.
+
+### REST auth endpoints (stubs)
+
+When `VITE_USE_MOCK_AUTH=false` and Firebase is not configured, the frontend expects:
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `POST` | `/auth/signup` | Create an account |
+| `POST` | `/auth/login` | Sign in |
+| `POST` | `/auth/logout` | End the session |
+| `GET` | `/auth/me` | Restore the current session |
+| `POST` | `/auth/password-reset` | Request a reset email |
+
+Requests use `credentials: 'include'` so cookie-based sessions can work.
 
 ## Firebase sign-in & cloud storage (optional)
 
-The app works without Firebase (screenings are saved locally in the browser). To enable accounts and cloud-saved history:
+The app works without Firebase (screenings are saved locally in the browser). To enable real accounts and cloud-saved history:
 
 1. Create a Firebase project at https://console.firebase.google.com
 2. Enable **Authentication > Sign-in method > Email/Password**.
 3. Create a **Cloud Firestore** database.
-4. Copy your web app config values into `.env` (see `.env.example`).
+4. Copy your web app config values into `.env` (see `.env.example`) and set `VITE_USE_MOCK_AUTH=false`.
 5. Set Firestore rules to allow each signed-in user to read/write only their own data:
 
 ```text
@@ -145,13 +200,18 @@ You can also type a custom letter list in the UI before starting a whiteboard se
 
 ```text
 src/
+  api/auth.js              # Mock/Firebase/REST auth providers (demo warning at top)
+  api/auth.d.ts            # Types for the auth layer
   api/client.ts            # API config + predict/summary calls + mock mode
-  components/              # UI components (Whiteboard, ResultCard, ScoreGauge, etc.)
-  context/AppContext.tsx   # Settings, draft child, history state
-  pages/                   # App screens (Home, Whiteboard, Upload, Results, etc.)
+  components/              # UI components (Whiteboard, ResultCard, AuthShell, etc.)
+  context/AuthContext.tsx  # Session, inactivity timer, audit-aware auth actions
+  context/AppContext.tsx   # Settings, draft child, consent, history state
+  pages/                   # Screens (Login, Signup, Home, Whiteboard, Upload, ...)
+  utils/audit.ts           # Local authentication audit log
+  utils/progress.ts        # Resume snapshot for unfinished screenings
   utils/                   # image export/crop, letter presets, localStorage helpers
   types.ts                 # Shared types (API + app)
-  App.tsx                  # Routes
+  App.tsx                  # Public + protected routes
   main.tsx                 # Entry
   index.css                # Tailwind + theme/design tokens
 ```
@@ -159,8 +219,10 @@ src/
 ## Privacy & data
 
 - The child's name is **never sent** to the prediction API (only the image + target letter).
-- Profiles/history are stored only in `localStorage`.
-- A **"Delete all data"** button is available in Settings.
+- Demo and API accounts keep profiles/history in `localStorage`; Firebase accounts save screenings to Firestore with a local backup.
+- Session storage is `localStorage` with "Remember me" or `sessionStorage` without it. Signing out clears the session.
+- A **"Delete all data"** button is available in Settings (local data only).
+- The local audit log records authentication events only; it never contains passwords or handwriting images.
 
 ## Notes
 

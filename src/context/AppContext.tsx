@@ -1,8 +1,28 @@
 ﻿import React, { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import type { AppSettings, ChildProfile, ScreeningRecord } from '../types'
 import { addRecord, clearAllData, deleteRecord, loadDraftChild, loadHistory, loadSettings, saveDraftChild, saveSettings } from '../utils/storage'
+import { clearProgress } from '../utils/progress'
 import { useAuth } from './AuthContext'
 import { deleteCloudRecord, fetchCloudHistory, saveCloudRecord } from '../utils/cloud'
+
+const CONSENT_KEY = 'drs_consent_given_v1'
+
+function loadConsent(): boolean {
+  try {
+    return sessionStorage.getItem(CONSENT_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function persistConsent(value: boolean) {
+  try {
+    if (value) sessionStorage.setItem(CONSENT_KEY, '1')
+    else sessionStorage.removeItem(CONSENT_KEY)
+  } catch {
+    /* ignore */
+  }
+}
 
 interface AppContextValue {
   settings: AppSettings;
@@ -23,9 +43,14 @@ const AppContext = createContext<AppContextValue | null>(null)
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth()
+
+  // Firestore history is only available for real Firebase accounts. The local
+  // demo / API providers keep their screening history on this device.
+  const cloudUid = user?.provider === 'firebase' ? user.uid : null
+
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings())
   const [draftChild, setDraftChildState] = useState<ChildProfile | null>(() => loadDraftChild())
-  const [consentGiven, setConsentGiven] = useState(false)
+  const [consentGiven, setConsentGivenState] = useState<boolean>(() => loadConsent())
   const [history, setHistory] = useState<ScreeningRecord[]>(() => loadHistory())
   const [historyLoading, setHistoryLoading] = useState(false)
 
@@ -35,17 +60,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     saveSettings(settings)
   }, [settings])
 
-  // When signed in, load history from Firestore; otherwise use local.
+  // When signed in with Firebase, load history from Firestore; otherwise local.
   useEffect(() => {
     let cancelled = false
     async function load() {
-      if (!user) {
+      if (!cloudUid) {
         setHistory(loadHistory())
         return
       }
       setHistoryLoading(true)
       try {
-        const cloud = await fetchCloudHistory(user.uid)
+        const cloud = await fetchCloudHistory(cloudUid)
         if (!cancelled) setHistory(cloud)
       } catch {
         // fallback to local if cloud unavailable
@@ -56,7 +81,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     void load()
     return () => { cancelled = true }
-  }, [user])
+  }, [cloudUid])
 
   const updateSettings = (patch: Partial<AppSettings>) => setSettings((s) => ({ ...s, ...patch }))
 
@@ -65,12 +90,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (child) saveDraftChild(child)
   }
 
+  const setConsentGiven = (value: boolean) => {
+    setConsentGivenState(value)
+    persistConsent(value)
+  }
+
   const saveScreening = (record: ScreeningRecord) => {
     // Always keep a local copy as backup.
     addRecord(record)
-    if (user) {
+    if (cloudUid) {
       setHistory((prev) => [record, ...prev.filter((r) => r.id !== record.id)])
-      void saveCloudRecord(user.uid, record).catch(() => {
+      void saveCloudRecord(cloudUid, record).catch(() => {
         // local copy already saved; ignore transient cloud error
       })
     } else {
@@ -80,9 +110,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const removeScreening = (id: string) => {
     deleteRecord(id)
-    if (user) {
+    if (cloudUid) {
       setHistory((prev) => prev.filter((r) => r.id !== id))
-      void deleteCloudRecord(user.uid, id).catch(() => {})
+      void deleteCloudRecord(cloudUid, id).catch(() => {})
     } else {
       setHistory(loadHistory())
     }
@@ -90,16 +120,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const wipeAllData = () => {
     clearAllData()
+    clearProgress()
     setSettings({ theme: 'cream', font: 'lexend', writingPadConfirmed: null })
     setDraftChildState(null)
-    setConsentGiven(false)
+    setConsentGivenState(false)
+    persistConsent(false)
     setHistory([])
     // cloud records are not bulk-deleted here (requires per-doc deletes); local data is cleared.
   }
 
   const value = useMemo<AppContextValue>(
-    () => ({ settings, updateSettings, draftChild, setDraftChild, consentGiven, setConsentGiven, history, historySource: user ? 'cloud' : 'local', historyLoading, saveScreening, removeScreening, wipeAllData }),
-    [settings, draftChild, consentGiven, history, historyLoading, user],
+    () => ({
+      settings,
+      updateSettings,
+      draftChild,
+      setDraftChild,
+      consentGiven,
+      setConsentGiven,
+      history,
+      historySource: cloudUid ? 'cloud' : 'local',
+      historyLoading,
+      saveScreening,
+      removeScreening,
+      wipeAllData,
+    }),
+    [settings, draftChild, consentGiven, history, historyLoading, cloudUid],
   )
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>

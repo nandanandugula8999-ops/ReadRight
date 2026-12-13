@@ -1,5 +1,5 @@
-﻿import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+﻿import { useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import Whiteboard, { type WhiteboardHandle } from '../components/Whiteboard'
 import { useApp } from '../context/AppContext'
@@ -7,6 +7,7 @@ import { DEFAULT_TARGET_LETTERS, pickLetters } from '../utils/letters'
 import { predictHandwriting, getScreeningSummary } from '../api/client'
 import { fileToDataUrl } from '../utils/image'
 import { uid } from '../utils/storage'
+import { clearProgress, loadProgress, saveProgress } from '../utils/progress'
 import type { LetterResult, ScreeningRecord } from '../types'
 import Disclaimer from '../components/Disclaimer'
 
@@ -15,19 +16,31 @@ const ENCOURAGEMENTS = ['Great job!', 'Nice writing!', 'You are doing so well!',
 export default function WhiteboardMode() {
   const { draftChild, consentGiven, settings, updateSettings, saveScreening } = useApp()
   const [params] = useSearchParams()
+  const location = useLocation()
   const navigate = useNavigate()
 
-  const letters = useMemo(() => {
+  // Chosen once per screening so a reload or automatic sign-out resumes the
+  // same letters instead of picking a new random set.
+  const [letters] = useState<string[]>(() => {
     const raw = params.get('letters')
     if (raw) {
       const list = raw.split(',').map((s) => s.trim()).filter(Boolean)
       if (list.length) return list
     }
     return pickLetters(DEFAULT_TARGET_LETTERS, 10)
-  }, [params])
+  })
 
-  const [index, setIndex] = useState(0)
-  const [results, setResults] = useState<LetterResult[]>([])
+  const [restored] = useState(() => {
+    const saved = loadProgress<{ letters: string[]; index: number; results: LetterResult[] }>()
+    if (!saved || saved.path !== '/screen/whiteboard') return null
+    if (saved.data?.letters?.join(',') !== letters.join(',')) return null
+    return saved.data
+  })
+
+  const [index, setIndex] = useState(() =>
+    restored ? Math.min(Math.max(0, restored.index), letters.length - 1) : 0,
+  )
+  const [results, setResults] = useState<LetterResult[]>(() => restored?.results ?? [])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [celebrate, setCelebrate] = useState(false)
@@ -40,6 +53,23 @@ export default function WhiteboardMode() {
     if (!draftChild) navigate('/details?mode=whiteboard')
     else if (!consentGiven) navigate(`/consent?mode=whiteboard&letters=${encodeURIComponent(letters.join(','))}`)
   }, [draftChild, consentGiven, navigate, letters])
+
+  // Keep the chosen letters in the URL so a reload restores the same screening.
+  useEffect(() => {
+    if (!params.get('letters')) {
+      navigate(`/screen/whiteboard?letters=${encodeURIComponent(letters.join(','))}`, { replace: true })
+    }
+  }, [params, letters, navigate])
+
+  // Best-effort snapshot for resuming after an automatic sign-out.
+  useEffect(() => {
+    if (!draftChild) return
+    saveProgress('/screen/whiteboard', location.search, {
+      letters,
+      index,
+      results: results.map((result) => ({ ...result, imageDataUrl: '' })),
+    })
+  }, [draftChild, letters, index, results, location.search])
 
   const target = letters[index]
   const doneCount = results.length
@@ -100,6 +130,7 @@ export default function WhiteboardMode() {
         summary,
       }
       saveScreening(record)
+      clearProgress()
       navigate(`/results/${record.id}`, { state: { record } })
     } catch (e: any) {
       setError(e?.message || 'Could not finish the screening. Please try again.')
@@ -123,6 +154,17 @@ export default function WhiteboardMode() {
           </div>
           <button className="btn btn-ghost" onClick={() => setShowCalibrate(true)}>Test writing pad</button>
         </div>
+
+        {restored && restored.results.length > 0 && (
+          <div
+            className="mb-6 p-4 rounded-xl text-sm"
+            style={{ background: 'var(--primary-soft)', color: 'var(--primary-strong)', border: '1px solid var(--border)' }}
+            role="status"
+          >
+            We restored the {restored.results.length} letter{restored.results.length === 1 ? '' : 's'} you had
+            already finished before your last sign-out. Carry on where you left off.
+          </div>
+        )}
 
         {showPadTip && (
           <div className="card p-5 md:p-6 mb-6" style={{ background: 'var(--primary-soft)', borderColor: '#cfe7e3' }}>
@@ -203,7 +245,18 @@ export default function WhiteboardMode() {
             )}
 
             <div className="mt-5 flex items-center justify-between gap-4 flex-wrap">
-              <button type="button" className="btn btn-ghost" onClick={() => navigate('/')} disabled={busy}>Exit</button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => {
+                  if (results.length > 0 && !confirm('Exit and discard this unfinished screening?')) return
+                  clearProgress()
+                  navigate('/')
+                }}
+                disabled={busy}
+              >
+                Exit
+              </button>
               <button type="button" className="btn btn-primary !px-10" onClick={submitCurrent} disabled={busy}>
                 {busy ? (
                   <><Spinner /> Analysing...</>

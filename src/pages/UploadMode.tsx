@@ -1,6 +1,7 @@
-﻿import { useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+﻿import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useApp } from '../context/AppContext'
+import { clearProgress, loadProgress, saveProgress } from '../utils/progress'
 import UploadDropzone from '../components/UploadDropzone'
 import Disclaimer from '../components/Disclaimer'
 import { cropImageToSquare, dataUrlToBlob, fileToDataUrl, rotateImage, cropImageToRect, loadImage } from '../utils/image'
@@ -20,10 +21,29 @@ interface PhotoItem {
 export default function UploadMode() {
   const { draftChild, consentGiven, saveScreening } = useApp()
   const navigate = useNavigate()
-  const [items, setItems] = useState<PhotoItem[]>([])
+  const location = useLocation()
+
+  const [restored] = useState(() => {
+    const saved = loadProgress<{ items: PhotoItem[] }>()
+    if (!saved || saved.path !== '/screen/upload') return null
+    return Array.isArray(saved.data?.items) && saved.data.items.length > 0 ? saved.data.items : null
+  })
+
+  const [items, setItems] = useState<PhotoItem[]>(() => restored ?? [])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState<PhotoItem | null>(null)
+
+  useEffect(() => {
+    document.title = 'Upload handwriting · ReadRight'
+  }, [])
+
+  // Best-effort resume after an automatic sign-out. Photo data URLs can be
+  // large, so saveProgress silently gives up if the quota is exceeded.
+  useEffect(() => {
+    if (!draftChild) return
+    saveProgress('/screen/upload', location.search, { items })
+  }, [draftChild, items, location.search])
 
   if (!draftChild) {
     return (
@@ -87,6 +107,7 @@ export default function UploadMode() {
         summary,
       }
       saveScreening(record)
+      clearProgress()
       navigate(`/results/${record.id}`, { state: { record } })
     } catch (e: any) {
       setError(e?.message || 'Something went wrong while analysing. Please try again.')
@@ -103,6 +124,17 @@ export default function UploadMode() {
           <h1 className="text-2xl md:text-3xl font-bold mt-3 mb-1">Upload handwriting photos</h1>
           <p className="m-0" style={{ color: 'var(--muted)' }}>For <strong style={{ color: 'var(--text)' }}>{draftChild.name}</strong>. Add one photo per letter, and tell us which letter was written.</p>
         </div>
+
+        {restored && (
+          <div
+            className="mb-6 p-4 rounded-xl text-sm"
+            style={{ background: 'var(--primary-soft)', color: 'var(--primary-strong)', border: '1px solid var(--border)' }}
+            role="status"
+          >
+            We restored the {restored.length} photo{restored.length === 1 ? '' : 's'} you had added before your last
+            sign-out.
+          </div>
+        )}
 
         <div className="grid lg:grid-cols-[1fr_340px] gap-6 items-start">
           <div className="space-y-6">
@@ -142,7 +174,17 @@ export default function UploadMode() {
             )}
 
             <div className="flex items-center justify-between gap-4 flex-wrap">
-              <button className="btn btn-ghost" onClick={() => navigate('/')} disabled={busy}>Exit</button>
+              <button
+                className="btn btn-ghost"
+                onClick={() => {
+                  if (items.length > 0 && !confirm('Exit and discard these uploaded photos?')) return
+                  clearProgress()
+                  navigate('/')
+                }}
+                disabled={busy}
+              >
+                Exit
+              </button>
               <button className="btn btn-primary !px-10" onClick={analyse} disabled={busy || !canAnalyse}>
                 {busy ? <><Spinner /> Analysing the handwriting...</> : `Analyse ${items.length} letter${items.length === 1 ? '' : 's'}`}
               </button>
