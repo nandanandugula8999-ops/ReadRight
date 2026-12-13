@@ -1,8 +1,21 @@
-﻿# ReadRight â€“ Dyslexia Handwriting Screening (Frontend)
+﻿# ReadRight - Dyslexia Handwriting Screening (Frontend)
 
 A friendly, production-quality frontend for a **dyslexia screening aid** based on children's handwriting. It is designed for **parents and teachers** (adults) to run a short screening with a child. The writing experience is child-friendly; the rest of the app is calm, clear, and trustworthy for adults.
 
 > **Important:** This is a screening aid, not a medical diagnosis. Only a qualified professional (educational psychologist, paediatrician, or specialist) can diagnose dyslexia.
+
+## Live demo
+
+**https://nandanandugula8999-ops.github.io/ReadRight/**
+
+Sign in with the demo account:
+
+```text
+Email:    demo@clinic.com
+Password: Demo@1234
+```
+
+The hosted build uses mock predictions and mock local accounts (`VITE_USE_MOCK=true`, `VITE_USE_MOCK_AUTH=true`), so the complete screening flow works without a server. To use the real FastAPI model, run the backend locally and start the app with `VITE_USE_MOCK=false`.
 
 ## What it does
 
@@ -52,6 +65,20 @@ npm run build
 This generates static files in `dist/`. Open `dist/index.html` in your browser.
 
 After any code change, run `npm run build` again to refresh `dist/`.
+
+## Deployment (GitHub Pages)
+
+The hosted demo is served from the `gh-pages` branch at **https://nandanandugula8999-ops.github.io/ReadRight/**. Because the build uses `base: './'` and `HashRouter`, it works from a project sub-path without any server rewrites.
+
+To publish a new build:
+
+```bash
+npm run build
+# copy dist/ to a gh-pages branch and push it
+git subtree push --prefix dist origin gh-pages
+```
+
+The deployed build sets `VITE_USE_MOCK=true` and `VITE_USE_MOCK_AUTH=true`, so it is fully self-contained. Real predictions require a publicly hosted FastAPI backend; set `VITE_API_BASE_URL` to its URL and rebuild with `VITE_USE_MOCK=false`.
 
 ## Environment variables
 
